@@ -8,7 +8,9 @@ const dist = m => m < 975 ? Math.round(m / 50) * 50 + ' m' : (m / 1000).toFixed(
 
 /* ---------- state ---------- */
 const START = {adults: 6, kids: [8, 4], budget: null, arrive: 900, cat: 'all', chips: [], sort: 'best', pin: 'cost', saved: []};
-let S = {...START};
+const ARRIVE = [540, 660, 780, 900, 1020, 1140];
+const fresh = () => ({...START, kids: [...START.kids], chips: [], saved: []});
+let S = fresh();
 const save = () => { try { localStorage.setItem('harbour-night', JSON.stringify(S)); } catch {} };
 const people = () => S.adults + S.kids.length;
 
@@ -68,7 +70,7 @@ const CATS = [
 const CHIPS = [
   ['open', () => 'Not sold out', s => s.status === 'walkin' || s.status === 'tickets'],
   ['late', () => `Skip spots full by ${time(S.arrive)}`, s => !lateFor(s)],
-  ['view', () => 'No view limits listed', s => s.group !== 'boat' && !s.partial && !s.own],
+  ['view', () => 'No view limits listed', s => s.group !== 'boat' && !s.partial && !s.own && !s.viewNote],
   ['near', () => 'Within 1 km of the Bridge', s => s.km !== null && s.km <= 1000 && !s.own],
   ['byo', () => 'BYO alcohol', s => s.alcohol === 'byo'],
   ['dry', () => 'Alcohol-free', s => s.alcohol === 'none'],
@@ -85,7 +87,7 @@ try { // take only valid saved values, so a damaged or old entry cannot break th
   if (int(o.adults, 1, 40)) S.adults = o.adults;
   if (Array.isArray(o.kids) && o.kids.length <= 12 && o.kids.every(a => int(a, 0, 17))) S.kids = o.kids;
   if (o.budget === null || int(o.budget, 0, 1e5)) S.budget = o.budget;
-  if (int(o.arrive, 0, 1440)) S.arrive = o.arrive;
+  if (ARRIVE.includes(o.arrive)) S.arrive = o.arrive;
   if (CATS.some(c => c[0] === o.cat)) S.cat = o.cat;
   if (['best', 'price', 'full', 'near', 'cap'].includes(o.sort)) S.sort = o.sort;
   if (['cost', 'full', 'km'].includes(o.pin)) S.pin = o.pin;
@@ -143,6 +145,7 @@ function metrics(s) {
   if (s.km !== null) m.push(['', `${dist(s.km)} to Bridge`]);
   if (s.own) m.push(['warn', 'Separate fireworks']);
   if (s.partial) m.push(['warn', 'Limited view']);
+  if (s.viewNote) m.push(['warn', s.viewNote]);
   if (s.minAge) m.push(['warn', s.minAge + '+ only']);
   if (s.toilets === 0) m.push(['warn', 'No toilets']);
   if (s.cap) m.push(['', `Holds ${s.cap.toLocaleString('en-AU')}`]);
@@ -154,7 +157,7 @@ function priceLine(s) {
   const c = cost(s), from = s.price.from ? 'From ' : '';
   if (c.total === null) return '<b>Price to confirm</b>';
   if (!c.total) return '<b>Free</b> <span>for your group</span>';
-  return `<b>${from}${money(c.total)}</b> <span>total, ${round(c.total / people())} each</span>`;
+  return `<b>${from}${money(c.total)}</b> <span>total, ${round(c.total / people())} each${s.price.note ? '. Conditions apply' : ''}</span>`;
 }
 const pinText = s => {
   if (S.pin === 'full') return s.full !== null ? time(s.full) : '–';
@@ -254,7 +257,7 @@ function pops() {
    <div class="row"><div><b>Children</b><p>Prices depend on age</p></div><div class="step"><button data-kid="-1" aria-label="Fewer children" ${S.kids.length ? '' : 'disabled'}>−</button><b>${S.kids.length}</b><button data-kid="1" aria-label="More children" ${S.kids.length > 11 ? 'disabled' : ''}>+</button></div></div>
    ${S.kids.length ? `<div class="ages">${S.kids.map((a, i) => `<label>Child ${i + 1} age<select data-age="${i}">${Array.from({length: 18}, (_, n) => `<option ${n === a ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div>` : ''}`;
   $('pBudget').innerHTML = `<b>Most you'd pay per person</b><p class="fine" style="margin-top:2px">Group total divided by everyone, children included.</p><div class="opts">${BUDGETS.map(([v, t]) => `<button class="chip" data-bud="${v}" aria-pressed="${S.budget === v}">${t}</button>`).join('')}</div>`;
-  $('pArrive').innerHTML = `<b>When can your group get there?</b><p class="fine" style="margin-top:2px">We flag spots that are usually full by then.</p><div class="opts">${[540, 660, 780, 900, 1020, 1140].map(v => `<button class="chip" data-arr="${v}" aria-pressed="${S.arrive === v}">${time(v)}</button>`).join('')}</div>`;
+  $('pArrive').innerHTML = `<b>When can your group get there?</b><p class="fine" style="margin-top:2px">We flag spots that are usually full by then.</p><div class="opts">${ARRIVE.map(v => `<button class="chip" data-arr="${v}" aria-pressed="${S.arrive === v}">${time(v)}</button>`).join('')}</div>`;
 }
 function openPop(id) { for (const b of document.querySelectorAll('[data-pop]')) { const on = b.dataset.pop === id; b.setAttribute('aria-expanded', on); $(b.dataset.pop).hidden = !on; } }
 
@@ -270,7 +273,7 @@ function timeline(s) {
 function detail(id) {
   const s = SPOTS.find(q => q.id === id), c = cost(s), saved = S.saved.includes(id);
   const st = [[s.full !== null ? time(s.full) : s.open !== null ? time(s.open) : 'Not listed', s.full !== null ? (s.fullYear ? `Filled at, in ${s.fullYear}` : 'Usually full by') : 'Opens'], [s.km !== null ? dist(s.km) : 'Moves', s.km !== null ? 'To the Harbour Bridge' : 'Pin shows boarding area'], [s.cap ? s.cap.toLocaleString('en-AU') : 'Not listed', 'Capacity ' + s.capNote],
-    [s.own ? 'Separate show' : s.partial ? 'Limited' : s.group === 'boat' ? 'Varies' : 'No limits listed', 'Fireworks view'], [ALC[s.alcohol], 'Alcohol'], [s.toilets === 2 ? 'Accessible' : s.toilets === 1 ? 'Standard only' : s.toilets === 0 ? 'None' : 'Ask', 'Toilets']];
+    [s.own ? 'Separate show' : s.partial ? 'Limited' : s.viewNote ? s.viewNote : s.group === 'boat' ? 'Varies' : 'No limits listed', 'Fireworks view'], [ALC[s.alcohol], 'Alcohol'], [s.toilets === 2 ? 'Accessible' : s.toilets === 1 ? 'Standard only' : s.toilets === 0 ? 'None' : 'Ask', 'Toilets']];
   $('dlg').innerHTML = `<div class="x"><span>${STATUS[s.status]}</span><button data-close aria-label="Close">×</button></div><div class="in"><h2 id="dt">${esc(s.name)}</h2><p style="color:var(--mute)">${esc(s.area)}${s.by ? ', run by ' + esc(s.by) : ''}</p>
    <div class="gal">${art(s)}</div>
    <div class="cols"><div><div class="sec"><p>${esc(s.about)}</p>${s.note ? `<p style="margin-top:10px"><b>Entry note:</b> ${esc(s.note)}</p>` : ''}</div>
@@ -287,12 +290,12 @@ function detail(id) {
 }
 /* A shared link holds group size, arrival time and saved spots. It carries no costs, because child prices can reveal ages. */
 function planLink() {
-  return location.origin + location.pathname + '#plan?' + new URLSearchParams({a: S.adults, k: S.kids.length, t: S.arrive, s: S.saved.join(',')});
+  return location.href.split(/[?#]/)[0] + '#plan?' + new URLSearchParams({a: S.adults, k: S.kids.length, t: S.arrive, s: S.saved.join(',')});
 }
 function readPlan() {
   if (!location.hash.startsWith('#plan?')) return null;
   const p = new URLSearchParams(location.hash.slice(6)), int = (k, lo, hi) => { const v = p.get(k); return /^\d{1,4}$/.test(v || '') && +v >= lo && +v <= hi ? +v : null; };
-  const adults = int('a', 1, 40), kids = int('k', 0, 12), arrive = int('t', 0, 1440);
+  const adults = int('a', 1, 40), kids = int('k', 0, 12), t = int('t', 0, 1440), arrive = ARRIVE.includes(t) ? t : null;
   const spots = [...new Set((p.get('s') || '').split(','))].filter(id => SPOTS.some(s => s.id === id));
   return adults === null || kids === null || arrive === null || !spots.length ? null : {adults, kids, arrive, spots};
 }
@@ -313,10 +316,10 @@ function compare(plan = null) {
   const split = plan && plan.kids > 0, whole = s => s.price.kind !== 'person';
   const got = s => !plan ? cost(s) : costFor(s, plan.adults, whole(s) ? Array(plan.kids).fill(17) : []), tot = s => got(s).total;
   const say = (v, s) => got(s).over ? 'Too small for this group' : v === null ? 'To confirm' : v ? (s.price.from ? 'From ' : '') + money(v) + (split && !whole(s) ? ' plus children' : '') : 'Free';
-  const rows = [[split ? 'Cost' : 'Group total', tot, say, split ? '' : 'min'], ...(split ? [] : [['Each', s => tot(s) === null ? null : tot(s) / heads, (v, s) => v === null ? say(v, s) : v ? (s.price.from ? 'From ' : '') + money(Math.round(v * 100) / 100) : 'Free', 'min']]), ['Ages', s => kidsIn && s.minAge ? s.minAge + '+ only, not for your group' : s.minAge ? s.minAge + '+ only' : 'All ages'], ['2026 status', s => STATUS[s.status]],
-    ['Opens', s => s.open, v => v === null ? 'Not listed' : time(v)], ['Usually full by', s => s.full, (v, s) => v === null ? 'Not published' : time(v) + (s.fullYear ? ` in ${s.fullYear}` : ''), 'max'], ['Toilets', s => ['None', 'Standard only', 'Accessible'][s.toilets] ?? 'Ask'], ['To the Bridge', s => s.km, v => v === null ? 'Moves' : dist(v), 'min'], ['View', s => s.own ? 'Separate fireworks' : s.partial ? 'Limited' : s.group === 'boat' ? 'Varies' : 'No limits listed'],
-    ['Capacity', s => s.cap, v => v ? v.toLocaleString('en-AU') : 'Not listed'], ['Alcohol', s => ALC[s.alcohol]], ['Leave and return', s => s.group === 'boat' ? 'No' : s.noReentry ? 'No' : 'No ban listed'], ['Accessible viewing area', s => s.group === 'boat' ? 'Ask' : s.access ? 'Yes' : 'Not listed'], ['Step-free entrance', s => s.group === 'boat' ? 'Ask' : s.path ? 'Listed as accessible' : 'Not listed'], ['Know before you go', s => s.heads.join(' ') || 'Check the official page']];
-  $('dlg').innerHTML = `<div class="x"><span id="dt">${plan ? 'Shared shortlist' : 'Saved spots'}</span><button data-close aria-label="Close">×</button></div><div class="in">${plan ? `<h2>A shortlist for ${heads}</h2><p style="margin:6px 0 16px">${plan.adults} adult${plan.adults > 1 ? 's' : ''}${plan.kids ? ` and ${plan.kids} kid${plan.kids > 1 ? 's' : ''}` : ''}, arriving by ${time(plan.arrive)}. Costs are from New Year's Eve 2026.${split ? ' Child prices depend on age, so add your own group to see them.' : ''}</p>` : ''}${L4.length ? `<div class="cmp"><table><thead><tr><th></th>${L4.map(s => `<th>${art(s)}${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, get, fmt = v => v, best]) => { const v = L4.map(get), k = v.filter(q => q !== null), b = best && k.length > 1 && new Set(k).size > 1 ? Math[best](...k) : NaN; return `<tr><th>${t}</th>${v.map((q, i) => `<td class="${q === b ? 'best' : ''}">${esc(fmt(q, L4[i]))}</td>`).join('')}</tr>`; }).join('')}<tr><th></th>${L4.map(s => `<td>${plan ? `<a href="${esc(s.src)}" target="_blank" rel="noopener">Check page</a>` : `<button data-open="${s.id}">Details</button> &nbsp; <button data-save="${s.id}">Remove</button>`}</td>`).join('')}</tr></tbody></table></div><p class="fine">For ${heads} ${heads === 1 ? 'person' : 'people'}. Green marks the best figure in a row. Entry or boarding only, and never guaranteed. Pick a backup too.</p><div class="acts">${plan ? '<button class="cta" id="keep">Save these and explore</button><button class="cta" data-close>Just look around</button>' : '<button class="cta" id="share">Share this plan</button>'}</div><div id="linkbox" hidden><p id="linkmsg" role="status"></p><input id="link" readonly aria-label="Link to this plan"></div>${plan ? '' : "<p class=\"fine\">Anyone with the link can see your spots, how many adults and children, and your arrival time. It leaves out ages, budget and child prices. You can't switch a link off once it's sent.</p>"}` : '<h2>Nothing saved yet</h2><p style="margin-top:8px">Tap the heart on two or more spots to compare them side by side.</p>'}</div>`;
+  const rows = [[split ? 'Cost' : 'Group total', tot, say, split ? '' : 'min'], ...(split ? [] : [['Each', s => tot(s) === null ? null : tot(s) / heads, (v, s) => v === null ? say(v, s) : v ? (s.price.from ? 'From ' : '') + money(Math.round(v * 100) / 100) : 'Free', 'min']]), ['Price notes', s => s.price.note || 'None'], ['Ages', s => kidsIn && s.minAge ? s.minAge + '+ only, not for your group' : s.minAge ? s.minAge + '+ only' : 'All ages'], ['2026 status', s => STATUS[s.status]],
+    ['Opens', s => s.open, v => v === null ? 'Not listed' : time(v)], ['Usually full by', s => s.full, (v, s) => v === null ? 'Not published' : time(v) + (s.fullYear ? ` in ${s.fullYear}` : ''), 'max'], ['Toilets', s => ['None', 'Standard only', 'Accessible'][s.toilets] ?? 'Ask'], ['To the Bridge', s => s.km, v => v === null ? 'Moves' : dist(v), 'min'], ['View', s => s.own ? 'Separate fireworks' : s.partial ? 'Limited' : s.viewNote ? s.viewNote : s.group === 'boat' ? 'Varies' : 'No limits listed'],
+    ['Capacity', s => s.cap, v => v ? v.toLocaleString('en-AU') : 'Not listed'], ['Alcohol', s => ALC[s.alcohol]], ['Leave and return', s => s.group === 'boat' ? 'No' : s.noReentry ? 'No' : 'No ban listed'], ['Accessible viewing area', s => s.group === 'boat' ? 'Ask' : s.access ? 'Yes' : 'Not listed'], ['Step-free entrance', s => s.group === 'boat' ? 'Ask' : s.path ? 'Listed as accessible' : 'Not listed'], ['Know before you go', s => [s.note, ...s.heads].filter(Boolean).join(' ') || 'Check the official page']];
+  $('dlg').innerHTML = `<div class="x"><span id="dt">${plan ? 'Shared shortlist' : 'Saved spots'}</span><button data-close aria-label="Close">×</button></div><div class="in">${plan ? `<h2>A shortlist for ${heads}</h2><p style="margin:6px 0 16px">${plan.adults} adult${plan.adults > 1 ? 's' : ''}${plan.kids ? ` and ${plan.kids} kid${plan.kids > 1 ? 's' : ''}` : ''}, arriving by ${time(plan.arrive)}. Costs are from New Year's Eve 2026.${split ? ' Child prices depend on age, so add your own group to see them.' : ''}</p>` : ''}${L4.length ? `<div class="cmp"><table><thead><tr><th></th>${L4.map(s => `<th>${art(s)}${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, get, fmt = v => v, best]) => { const v = L4.map(get), k = v.filter((q, i) => q !== null && !(t === 'Usually full by' && L4[i].fullYear)), b = best && k.length > 1 && new Set(k).size > 1 ? Math[best](...k) : NaN; return `<tr><th>${t}</th>${v.map((q, i) => `<td class="${q === b ? 'best' : ''}">${esc(fmt(q, L4[i]))}</td>`).join('')}</tr>`; }).join('')}<tr><th></th>${L4.map(s => `<td>${plan ? `<a href="${esc(s.src)}" target="_blank" rel="noopener">Check page</a>` : `<button data-open="${s.id}">Details</button> &nbsp; <button data-save="${s.id}">Remove</button>`}</td>`).join('')}</tr></tbody></table></div><p class="fine">For ${heads} ${heads === 1 ? 'person' : 'people'}. Green marks the best figure in a row. Entry or boarding only, and never guaranteed. Pick a backup too.</p><div class="acts">${plan ? '<button class="cta" id="keep">Save these and explore</button><button class="cta" data-close>Just look around</button>' : '<button class="cta" id="share">Share this plan</button>'}</div><div id="linkbox" hidden><p id="linkmsg" role="status"></p><input id="link" readonly aria-label="Link to this plan"></div>${plan ? '' : "<p class=\"fine\">Anyone with the link can see your spots, how many adults and children, and your arrival time. It leaves out ages, budget and child prices. You can't switch a link off once it's sent.</p>"}` : '<h2>Nothing saved yet</h2><p style="margin-top:8px">Tap the heart on two or more spots to compare them side by side.</p>'}</div>`;
   if (!$('dlg').open) $('dlg').showModal(); $('dlg').dataset.view = 'compare';
 }
 
@@ -339,7 +342,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#clear')) { S.chips = []; return draw(true); }
   if (e.target.closest('#reset')) { S.chips = []; S.budget = null; S.cat = 'all'; bounds = null; $('area').checked = false; pops(); return draw(true); }
   if (e.target.closest('#share')) return void sharePlan();
-  if (e.target.closest('#wipe')) { try { localStorage.removeItem('harbour-night'); } catch {} S = {...START, chips: [], saved: []}; bounds = null; $('area').checked = false; $('sort').value = S.sort; pops(); return draw(true); }
+  if (e.target.closest('#wipe')) { try { localStorage.removeItem('harbour-night'); } catch {} S = fresh(); bounds = null; $('area').checked = false; $('sort').value = S.sort; pops(); return draw(true); }
   if (e.target.closest('#keep')) { S.saved = [...new Set([...S.saved, ...shared.spots])]; $('dlg').close(); return draw(); }
   if (e.target.closest('#saved,#tray')) return compare();
   if (q('data-close') || e.target === $('dlg')) return $('dlg').close();
