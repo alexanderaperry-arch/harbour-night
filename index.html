@@ -9,10 +9,10 @@
 <meta name="description" content="Compare Sydney New Year's Eve spots by group cost, fill time and distance to the Bridge. A prototype using 2026 data.">
 <meta property="og:title" content="Harbour Night"><meta property="og:description" content="Compare Sydney New Year's Eve spots for your group. A prototype using 2026 data.">
 <title>Harbour Night</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
+@font-face{font-family:Figtree;src:url(vendor/figtree.ttf) format('truetype');font-weight:400 700;font-display:swap}
+.heads{margin:0;padding-left:20px;display:grid;gap:6px}.foot button{text-decoration:underline;color:var(--ink)}
 :root{--ink:#1d1f27;--mute:#666a76;--line:#dfe0e5;--soft:#f4f4f6;--hot:#d81e5b;--ok:#0b7a4b;--warn:#9a4b00;--shadow:0 2px 6px #0001,0 6px 20px #0002}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -139,7 +139,7 @@ dialog::backdrop{background:#0008}
     <div class="bar"><div><h1 id="count" aria-live="polite"></h1><p id="sub"></p></div>
       <select id="sort" aria-label="Sort by"><option value="best">Best match</option><option value="price">Lowest group cost</option><option value="full">Fills latest</option><option value="near">Closest to the Bridge</option><option value="cap">Biggest</option></select></div>
     <div class="grid" id="grid"></div>
-    <p class="foot">Prototype. Prices, times and rules are for New Year's Eve 2026, read on 28 December 2026, as a guide to 2027. Check the official page before relying on them. Best match puts available spots first, then those within your arrival time, full views and shorter distances to the Bridge. Pictures are illustrations, not views from the spot. Independent project, not connected with the City of Sydney, the venues or the boat operators. Your choices stay in this browser unless you share a link.</p>
+    <p class="foot">Prototype. Prices, times and rules are for New Year's Eve 2026, read on 28 December 2026, as a guide to 2027. Check the official page before relying on them. Best match puts spots that aren't sold out first, then favours those not known to fill before you arrive, with no view limits listed, toilets if you have children, a published fill time and a shorter distance to the Bridge. Entry is never guaranteed. Pictures are illustrations, not views from the spot. Independent project, not connected with the City of Sydney, the venues or the boat operators. Your choices, including children's ages, are saved only in this browser unless you share a link, and links never include ages. The map loads from OpenStreetMap, which sees your internet address. <button id="wipe">Clear my choices</button></p>
   </section>
   <section class="map" aria-label="Map"><div id="map"></div>
     <label class="pill area"><input type="checkbox" id="area"> Search as I move the map</label>
