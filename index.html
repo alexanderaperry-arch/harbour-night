@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d81e5b'/%3E%3Cpath d='M4 23c1-13 23-13 24 0z' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Compare Sydney New Year's Eve spots by group cost, fill time and distance to the Bridge. A prototype using 2026 data.">
+<meta property="og:title" content="Harbour Night"><meta property="og:description" content="Compare Sydney New Year's Eve spots for your group. A prototype using 2026 data.">
+<title>Harbour Night</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+:root{--ink:#1d1f27;--mute:#666a76;--line:#dfe0e5;--soft:#f4f4f6;--hot:#d81e5b;--ok:#0b7a4b;--warn:#9a4b00;--shadow:0 2px 6px #0001,0 6px 20px #0002}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:15px/1.45 Figtree,system-ui,sans-serif;color:var(--ink);background:#fff;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h1,h2,h3,p{margin:0}a{color:inherit}
+[hidden]{display:none!important}
+.note{background:#ffe9b8;padding:9px 24px;font-size:14px;text-align:center;flex:none}
+.art{width:100%;height:100%;display:block}
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,260px));gap:9px;margin-top:18px}.acts .cta{margin:0}#linkbox{margin-top:14px}#linkbox p{font-weight:600;margin-bottom:6px}#link{width:100%;border:1px solid #a9acb6;border-radius:10px;padding:11px;font-size:16px}
+/* top */
+header{display:flex;align-items:center;gap:20px;padding:14px 24px;border-bottom:1px solid var(--line);position:relative;z-index:1200;background:#fff}
+.logo{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:700;color:var(--hot);letter-spacing:-.02em;white-space:nowrap;flex:1}
+.search{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:40px;box-shadow:0 1px 2px #0001,0 4px 12px #0000000d;position:relative}
+.search>button{padding:8px 22px;border-radius:40px;text-align:left;line-height:1.25;position:relative}
+.search>button+button::before{content:"";position:absolute;left:0;top:25%;height:50%;border-left:1px solid var(--line)}
+.search>button:hover,.search>button[aria-expanded=true]{background:var(--soft)}
+.search small{display:block;font-size:12px;font-weight:600}.search span{color:var(--mute);font-size:14px;white-space:nowrap}
+.right{flex:1;display:flex;justify-content:flex-end}
+.pill{border:1px solid var(--line);border-radius:30px;padding:10px 16px;font-weight:600;font-size:14px;white-space:nowrap;background:#fff}.pill:hover{border-color:var(--ink)}
+.pop{position:absolute;top:calc(100% + 10px);left:50%;translate:-50% 0;width:370px;max-width:calc(100vw - 24px);background:#fff;border-radius:24px;box-shadow:0 8px 34px #0003;padding:22px;max-height:70vh;overflow:auto}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}.row+.row{border-top:1px solid var(--line)}
+.row p{color:var(--mute);font-size:13px}
+.step{display:flex;align-items:center;gap:12px}.step button{width:36px;height:36px;border:1px solid #a9acb6;border-radius:50%;font-size:19px;line-height:1}.step button:disabled{opacity:.3;cursor:default}.step b{min-width:20px;text-align:center}
+.ages{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.ages label{font-size:12px;color:var(--mute)}
+select{border:1px solid #a9acb6;border-radius:10px;padding:9px;background:#fff;width:100%;font-size:16px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+/* categories and chips */
+.cats{display:flex;gap:30px;padding:12px 24px 0;overflow-x:auto;scrollbar-width:none;flex:none}
+.cats button{display:grid;justify-items:center;gap:5px;font-size:13px;font-weight:600;color:var(--mute);padding-bottom:10px;border-bottom:2px solid transparent;white-space:nowrap;flex:none}
+.cats button:hover{color:var(--ink);border-color:var(--line)}.cats [aria-pressed=true]{color:var(--ink);border-color:var(--ink)}
+.cats svg{width:25px;height:25px}
+svg.i{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chips{display:flex;gap:8px;padding:12px 24px;overflow-x:auto;scrollbar-width:none;border-block:1px solid var(--line);flex:none}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:30px;padding:8px 14px;font-size:14px;font-weight:500;white-space:nowrap;flex:none;background:#fff}
+.chip i{font-style:normal;color:var(--mute);font-size:13px}.chip:hover{border-color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}.chip[aria-pressed=true] i{color:#c9cbd3}
+.chip:disabled{opacity:.4;cursor:default;border-color:var(--line)}
+/* body */
+main{flex:1;display:grid;grid-template-columns:minmax(0,56fr) minmax(0,44fr);min-height:0}
+.list{overflow-y:auto;padding:18px 24px 90px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.bar h1{font-size:17px;font-weight:600}.bar p{font-size:13px;color:var(--mute)}
+.bar select{width:auto;padding:8px 10px;font-size:14px;border-color:var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:26px 20px}
+.card{cursor:pointer;position:relative}
+.ph{position:relative;aspect-ratio:20/17;border-radius:16px;overflow:hidden;background:linear-gradient(#2c3a63,#cf6b86)}
+.card:hover .ph,.card.on .ph{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
+.sold .ph .art{filter:saturate(.45) brightness(.92)}
+.tag{position:absolute;left:12px;top:12px;background:#fff;border-radius:20px;padding:5px 11px;font-size:13px;font-weight:600;box-shadow:0 1px 4px #0003}
+.tag.ok{color:var(--ok)}.tag.sold{color:var(--mute)}
+.heart{position:absolute;right:6px;top:6px;width:44px;height:44px;display:grid;place-items:center}.heart svg{width:25px;fill:#0007;stroke:#fff;stroke-width:2}.heart[aria-pressed=true] svg{fill:var(--hot)}
+.t{display:flex;justify-content:space-between;gap:8px;margin-top:11px}.t h2{font-size:15.5px;font-weight:600;line-height:1.3}
+.t button{text-align:left;font-weight:600}
+.card>p{color:var(--mute);font-size:14px}
+.m{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.m span{background:var(--soft);border-radius:7px;padding:3px 8px;font-size:13px;font-weight:500}.m .warn{background:#fff0de;color:var(--warn)}.m .good{background:#e4f5ec;color:var(--ok)}
+.price{font-size:15px}.price b{font-weight:700}.price span{color:var(--mute)}
+.none{padding:50px 10px;text-align:center;grid-column:1/-1}.none h2{font-size:21px;margin-bottom:6px}.none button{margin-top:16px}
+.foot{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--mute)}
+/* map */
+.map{position:relative;min-height:0}#map{position:absolute;inset:0;background:#d4dadc;font:inherit}
+.pin{position:absolute;translate:-50% -50%;background:#fff;border-radius:20px;padding:5px 10px;font:700 13px Figtree,system-ui,sans-serif;box-shadow:0 0 0 1px #0001,0 2px 5px #0003;white-space:nowrap}
+.pin.sold{color:#767a86;background:#eeeff2}.leaflet-marker-icon:hover{z-index:9000!important}
+.pin:hover,.pin.on{background:var(--ink);color:#fff;scale:1.1}.pin.fav{background:var(--hot);color:#fff}
+.pin.dot:not(.on):not(:hover){padding:0;width:13px;height:13px;border-radius:50%;border:2px solid #fff;background:var(--ink)}.pin.dot.sold:not(.on):not(:hover){background:#9a9da8}.pin.dot:not(.on):not(:hover) span{display:none}
+.pin.late:not(.on):not(:hover){background:#fff0de;color:var(--warn)}.pin.dot.late:not(.on):not(:hover){background:#e08a3c}
+.seg{display:flex;gap:3px;background:var(--soft);border-radius:9px;padding:3px;margin-bottom:6px}.seg button{flex:1;padding:8px 14px;border-radius:7px;font-weight:600}.seg [aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #0003}.key{width:290px}
+.tiles{filter:saturate(.7) brightness(1.04)}
+.mark{position:absolute;translate:-50% -50%;background:#17264d;color:#fff;border-radius:8px;padding:3px 8px;font:600 12px Figtree,system-ui,sans-serif;white-space:nowrap}
+.area{position:absolute;top:14px;left:50%;translate:-50% 0;z-index:900;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center;cursor:pointer}
+.area input{width:18px;height:18px;accent-color:var(--ink)}
+.key{position:absolute;left:12px;bottom:24px;z-index:900;background:#fffffff2;border-radius:10px;padding:7px 11px;font-size:13px;box-shadow:var(--shadow);max-width:calc(100% - 24px)}
+.leaflet-popup-content-wrapper{border-radius:16px;overflow:hidden;padding:0}.leaflet-popup-content{margin:0!important;width:240px!important;font:14px/1.4 Figtree,system-ui,sans-serif}.leaflet-popup-content p{margin:0}
+.mini{display:block;width:100%;text-align:left}.mini .art{height:130px}.mini div{padding:11px 14px 14px}.mini b{font-size:15px}
+.toggle{display:none;position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;translate:-50% 0;z-index:1100;background:var(--ink);color:#fff;border-radius:30px;padding:13px 21px;font-weight:600;box-shadow:var(--shadow)}
+/* compare tray */
+.tray{position:fixed;bottom:18px;left:24px;z-index:1050;background:var(--ink);color:#fff;border-radius:30px;padding:13px 21px;font-weight:600;box-shadow:var(--shadow)}
+/* dialogs */
+dialog{border:0;border-radius:24px;padding:0;width:min(920px,calc(100vw - 32px));max-height:90vh;color:inherit;box-shadow:0 20px 70px #0006}
+dialog::backdrop{background:#0008}
+.x{position:sticky;top:0;background:#fff;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);font-weight:600}.x button{width:44px;height:44px;font-size:25px;border-radius:50%}.x button:hover{background:var(--soft)}
+.in{padding:22px 28px 30px}.in h2{font-size:27px;line-height:1.15;letter-spacing:-.02em}.in h3{font-size:18px;margin-bottom:10px}
+.gal{height:270px;border-radius:16px;overflow:hidden;margin:16px 0 20px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:36px}
+.sec{padding:22px 0;border-top:1px solid var(--line)}.sec:first-child{border:0;padding-top:4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px}.stats b{display:block;font-size:20px;line-height:1.2}.stats span{font-size:13px;color:var(--mute)}
+.tl{position:relative;height:88px;margin:0 6px}.tl .base,.tl .run,.tl .late{position:absolute;top:38px;height:10px;border-radius:6px}.tl .base{left:0;right:0;background:#e6e7eb}.tl .run{background:var(--ok)}.tl .late{background:#e9a05a}
+.tl em{position:absolute;font-style:normal;font-size:12px;translate:-50% 0;white-space:nowrap;color:var(--mute)}.tl em.hi{top:9px;color:var(--ink);font-weight:600}.tl em.lo{top:58px}.tl s{position:absolute;top:32px;height:22px;border-left:2px solid var(--hot)}
+.box{border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);align-self:start;position:sticky;top:84px}.box h3{font-size:23px;margin:0}
+.box dl{margin:14px 0;display:grid;gap:8px;font-size:14px}.box dl div{display:flex;justify-content:space-between;gap:10px}.box dd{margin:0}.box dl .sum{border-top:1px solid var(--line);padding-top:10px;font-weight:700}
+.cta{display:block;width:100%;background:var(--hot);color:#fff;text-align:center;border-radius:12px;padding:13px;font-weight:600;text-decoration:none}.cta+.cta{background:#fff;color:var(--ink);border:1px solid var(--ink);margin-top:9px}
+.fine{font-size:13px;color:var(--mute);margin-top:12px}
+.cmp{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:12px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;min-width:130px}tbody th{color:var(--mute);font-weight:500;min-width:105px}thead .art{height:90px;border-radius:10px;margin-bottom:7px}td.best{color:var(--ok);font-weight:700}td button{text-decoration:underline}
+@media(max-width:900px){
+ header{padding:10px 16px;flex-wrap:wrap;gap:10px}.search{order:3;width:100%}.search>button{flex:1;padding:7px 14px}.right{flex:none}.pop{translate:none;left:0;width:100%}
+ .cats{padding-inline:16px;gap:24px}.chips{padding-inline:16px}.list{padding:16px 16px 100px}
+ main{grid-template-columns:1fr}.map{display:none}body.showmap .map{display:block}body.showmap .list{display:none}.toggle{display:block}.tray{left:auto;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));padding:13px 16px}.toggle{left:16px;translate:none}
+ body.showmap .key{bottom:86px}
+ .cols{grid-template-columns:minmax(0,1fr);gap:8px}.box{position:static;order:-1;margin-bottom:12px}.in{padding:18px 18px 28px}.gal{height:210px}
+}
+@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.bar{align-items:flex-end}.search>button{padding:7px 11px}.search span{font-size:13px}dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:22px 22px 0 0}.stats{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:no-preference){.pin{transition:scale .12s}dialog[open]{animation:up .18s ease-out}@keyframes up{from{opacity:0;transform:translateY(14px)}}}
+</style>
+</head>
+<body>
+<p class="note"><b>Prototype.</b> Facts were read on 28 December 2026 and can change. Going out? <a href="https://www.sydneynewyearseve.com/vantage-points" target="_blank" rel="noopener">Check the official site</a> first.</p>
+<header>
+  <div class="logo"><svg class="i" width="29" height="29" viewBox="0 0 32 32" style="stroke-width:2.1" aria-hidden="true"><path d="M2 25h28M4 25c1-15 23-15 24 0M10 25v-9M16 25V14M22 25v-9M16 3v4M10 5l2 3M22 5l-2 3"/></svg>Harbour Night</div>
+  <div class="search" id="search">
+    <button id="bGroup" aria-expanded="false" data-pop="pGroup"><small>Who</small><span id="lGroup"></span></button>
+    <button id="bBudget" aria-expanded="false" data-pop="pBudget"><small>Budget</small><span id="lBudget"></span></button>
+    <button id="bArrive" aria-expanded="false" data-pop="pArrive"><small>Arrive</small><span id="lArrive"></span></button>
+    <div class="pop" id="pGroup" hidden></div>
+    <div class="pop" id="pBudget" hidden></div>
+    <div class="pop" id="pArrive" hidden></div>
+  </div>
+  <div class="right"><button class="pill" id="saved"></button></div>
+</header>
+<nav class="cats" id="cats" aria-label="Kind of night"></nav>
+<div class="chips" id="chips" role="group" aria-label="Filters"></div>
+<main>
+  <section class="list" id="list" aria-label="Spots">
+    <div class="bar"><div><h1 id="count" aria-live="polite"></h1><p id="sub"></p></div>
+      <select id="sort" aria-label="Sort by"><option value="best">Best match</option><option value="price">Lowest group cost</option><option value="full">Fills latest</option><option value="near">Closest to the Bridge</option><option value="cap">Biggest</option></select></div>
+    <div class="grid" id="grid"></div>
+    <p class="foot">Prototype. Prices, times and rules are for New Year's Eve 2026, read on 28 December 2026, as a guide to 2027. Check the official page before relying on them. Best match puts available spots first, then those within your arrival time, full views and shorter distances to the Bridge. Pictures are illustrations, not views from the spot. Independent project, not connected with the City of Sydney, the venues or the boat operators. Your choices stay in this browser unless you share a link.</p>
+  </section>
+  <section class="map" aria-label="Map"><div id="map"></div>
+    <label class="pill area"><input type="checkbox" id="area"> Search as I move the map</label>
+    <div class="key"><div class="seg" role="group" aria-label="Show on pins"><button data-pin="cost">Cost</button><button data-pin="full">Full by</button><button data-pin="km">Distance</button></div><p id="key"></p></div></section>
+</main>
+<button class="tray" id="tray" hidden></button>
+<button class="toggle" id="toggle">Show map</button>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<script src="vendor/leaflet.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
