@@ -22,7 +22,9 @@ button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:
 h1,h2,h3,p{margin:0}a{color:inherit}
 [hidden]{display:none!important}
 .note{background:#ffe9b8;padding:9px 24px;font-size:14px;text-align:center;flex:none}
-.art{width:100%;height:100%;display:block}
+.art{width:100%;height:100%;display:block;object-fit:cover}
+.credit{margin:-10px 0 16px}.link{text-decoration:underline;font-weight:600;padding:6px 0}#parkmsg:empty{display:none}#map.placing,#map.placing *{cursor:crosshair!important}.car{width:34px;height:34px;border-radius:50%;background:#1657c4;color:#fff;display:grid;place-items:center;font:700 17px Figtree,system-ui,sans-serif;border:3px solid #fff;box-shadow:0 2px 6px #0005}.mark.from{background:var(--hot);margin-top:-20px}
+.haul b{font-size:20px}.sec h4{margin:20px 0 4px;font-size:15px}.legs{list-style:none;margin:14px 0 0;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}.legs li{display:flex;justify-content:space-between;gap:14px;padding:11px 14px}.legs li+li{border-top:1px solid var(--line)}.legs li.on{background:#fdeef3}.legs li.off b{color:var(--mute);font-weight:500}.legs b,.legs span{display:block}.legs span{font-size:13px;color:var(--mute)}.legs div+div{text-align:right;flex:none;max-width:48%}
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,260px));gap:9px;margin-top:18px}.acts .cta{margin:0}#linkbox{margin-top:14px}#linkbox p{font-weight:600;margin-bottom:6px}#link{width:100%;border:1px solid #a9acb6;border-radius:10px;padding:11px;font-size:16px}
 /* top */
 header{display:flex;align-items:center;gap:20px;padding:14px 24px;border-bottom:1px solid var(--line);position:relative;z-index:1200;background:#fff}
@@ -80,7 +82,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,56fr) minmax(0,44fr);min
 .pin:hover,.pin.on{background:var(--ink);color:#fff;scale:1.1}.pin.fav{background:var(--hot);color:#fff}
 .pin.dot:not(.on):not(:hover){padding:0;width:13px;height:13px;border-radius:50%;border:2px solid #fff;background:var(--ink)}.pin.dot.sold:not(.on):not(:hover){background:#9a9da8}.pin.dot:not(.on):not(:hover) span{display:none}
 .pin.late:not(.on):not(:hover){background:#fff0de;color:var(--warn)}.pin.dot.late:not(.on):not(:hover){background:#e08a3c}
-.seg{display:flex;gap:3px;background:var(--soft);border-radius:9px;padding:3px;margin-bottom:6px}.seg button{flex:1;padding:8px 14px;border-radius:7px;font-weight:600}.seg [aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #0003}.key{width:290px}
+.seg{display:flex;gap:3px;background:var(--soft);border-radius:9px;padding:3px;margin-bottom:6px}.seg button{flex:1;padding:8px 9px;border-radius:7px;font-weight:600}.seg [aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #0003}.key{width:320px}.seg button{white-space:nowrap}
 .tiles{filter:saturate(.7) brightness(1.04)}
 .mark{position:absolute;translate:-50% -50%;background:#17264d;color:#fff;border-radius:8px;padding:3px 8px;font:600 12px Figtree,system-ui,sans-serif;white-space:nowrap}
 .area{position:absolute;top:14px;left:50%;translate:-50% 0;z-index:900;box-shadow:var(--shadow);display:flex;gap:8px;align-items:center;cursor:pointer}
@@ -114,7 +116,7 @@ dialog::backdrop{background:#0008}
  body.showmap .key{bottom:86px}
  .cols{grid-template-columns:minmax(0,1fr);gap:8px}.box{position:static;order:-1;margin-bottom:12px}.in{padding:18px 18px 28px}.gal{height:210px}
 }
-@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.bar{align-items:flex-end}.search>button{padding:7px 11px}.search span{font-size:13px}dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:22px 22px 0 0}.stats{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.bar{align-items:flex-end}.search>button{padding:7px 10px}.search>button:first-child{flex:1.45}.search span{font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis}.search{border-radius:24px}dialog{width:100vw;max-width:100vw;max-height:94dvh;margin:auto 0 0;border-radius:22px 22px 0 0}.stats{grid-template-columns:1fr 1fr}}
 @media(prefers-reduced-motion:no-preference){.pin{transition:scale .12s}dialog[open]{animation:up .18s ease-out}@keyframes up{from{opacity:0;transform:translateY(14px)}}}
 </style>
 </head>
@@ -126,7 +128,9 @@ dialog::backdrop{background:#0008}
     <button id="bGroup" aria-expanded="false" data-pop="pGroup"><small>Who</small><span id="lGroup"></span></button>
     <button id="bBudget" aria-expanded="false" data-pop="pBudget"><small>Budget</small><span id="lBudget"></span></button>
     <button id="bArrive" aria-expanded="false" data-pop="pArrive"><small>Arrive</small><span id="lArrive"></span></button>
+    <button id="bLoad" aria-expanded="false" data-pop="pLoad"><small>Carrying</small><span id="lLoad"></span></button>
     <div class="pop" id="pGroup" hidden></div>
+    <div class="pop" id="pLoad" hidden></div>
     <div class="pop" id="pBudget" hidden></div>
     <div class="pop" id="pArrive" hidden></div>
   </div>
@@ -137,19 +141,21 @@ dialog::backdrop{background:#0008}
 <main>
   <section class="list" id="list" aria-label="Spots">
     <div class="bar"><div><h1 id="count" aria-live="polite"></h1><p id="sub"></p></div>
-      <select id="sort" aria-label="Sort by"><option value="best">Best match</option><option value="price">Lowest group cost</option><option value="full">Fills latest</option><option value="near">Closest to the Bridge</option><option value="cap">Biggest</option></select></div>
+      <select id="sort" aria-label="Sort by"><option value="best">Best match</option><option value="price">Lowest group cost</option><option value="full">Fills latest</option><option value="near">Closest to the Bridge</option><option value="carry">Shortest carry</option><option value="cap">Biggest</option></select></div>
     <div class="grid" id="grid"></div>
-    <p class="foot">Prototype. Prices, times and rules are for New Year's Eve 2026, read on 28 December 2026, as a guide to 2027. Check the official page before relying on them. Best match puts spots that aren't sold out first, then favours those not known to fill before you arrive, with no view limits listed, toilets if you have children, a published fill time and a shorter distance to the Bridge. Entry is never guaranteed. Pictures are illustrations, not views from the spot. Independent project, not connected with the City of Sydney, the venues or the boat operators. Your choices, including children's ages, are saved only in this browser unless you share a link, and links never include ages. The map loads from OpenStreetMap, which sees your internet address. <button id="wipe">Clear my choices</button></p>
+    <p class="foot">Prototype. Prices, times and rules are for New Year's Eve 2026, read on 28 December 2026, as a guide to 2027. Check the official page before relying on them. Best match puts spots that aren't sold out first, then favours those not known to fill before you arrive, with no view limits listed, toilets if you have children, a published fill time and a shorter distance to the Bridge. Entry is never guaranteed. Walks are estimates on normal-day paths, measured with OpenStreetMap data. Photos are openly licensed, credited on each spot, and may show a nearby or daytime view. Other pictures are illustrations. Independent project, not connected with the City of Sydney, the venues or the boat operators. Your choices, including children's ages, are saved only in this browser unless you share a link, and links never include ages. The map loads from OpenStreetMap, which sees your internet address. If you add a parking spot, that point goes to an OpenStreetMap routing service to measure the walks, and is not saved here. <button id="wipe">Clear my choices</button></p>
   </section>
   <section class="map" aria-label="Map"><div id="map"></div>
     <label class="pill area"><input type="checkbox" id="area"> Search as I move the map</label>
-    <div class="key"><div class="seg" role="group" aria-label="Show on pins"><button data-pin="cost">Cost</button><button data-pin="full">Full by</button><button data-pin="km">Distance</button></div><p id="key"></p></div></section>
+    <div class="key"><div class="seg" role="group" aria-label="Show on pins"><button data-pin="cost">Cost</button><button data-pin="full">Full by</button><button data-pin="carry">Carry</button><button data-pin="km">Bridge</button></div><p id="key"></p><button class="link" id="park">Measure from where I'll park</button><p id="parkmsg" role="status"></p></div></section>
 </main>
 <button class="tray" id="tray" hidden></button>
 <button class="toggle" id="toggle">Show map</button>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <script src="vendor/leaflet.js"></script>
 <script src="data.js"></script>
+<script src="carry.js"></script>
+<script src="photos.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

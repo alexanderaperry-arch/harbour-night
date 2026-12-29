@@ -7,9 +7,9 @@ const time = m => { const h = Math.floor(m / 60) % 24, x = m % 60; return (h % 1
 const dist = m => m < 975 ? Math.round(m / 50) * 50 + ' m' : (m / 1000).toFixed(1) + ' km';
 
 /* ---------- state ---------- */
-const START = {adults: 6, kids: [8, 4], budget: null, arrive: 900, cat: 'all', chips: [], sort: 'best', pin: 'cost', saved: []};
+const START = {adults: 6, kids: [8, 4], budget: null, arrive: 900, cat: 'all', chips: [], sort: 'best', pin: 'cost', load: [], saved: []};
 const ARRIVE = [540, 660, 780, 900, 1020, 1140];
-const fresh = () => ({...START, kids: [...START.kids], chips: [], saved: []});
+const fresh = () => ({...START, kids: [...START.kids], chips: [], load: [], saved: []});
 let S = fresh();
 const save = () => { try { localStorage.setItem('harbour-night', JSON.stringify(S)); } catch {} };
 const people = () => S.adults + S.kids.length;
@@ -51,6 +51,30 @@ const fillText = s => `Full by ${time(s.full)}${s.fullYear ? ' in ' + s.fullYear
 const STATUS = {sold: 'Sold out for 2026', ballot: 'Ballot closed', tickets: 'Tickets on sale', walkin: 'No ticket needed', unchecked: 'Availability not checked'};
 const ALC = {none: 'Alcohol-free', byo: 'BYO alcohol', sale: 'Bar, no BYO', ask: 'Ask about drinks'};
 
+/* ---------- the carry: how far your group hauls its things ---------- */
+const LOADS = {esky: 'Esky and chairs', pram: 'Pram'};
+const PACE = load => load.length ? 55 : 75; // metres a minute, slower when loaded
+const LIMIT = load => load.includes('esky') ? 700 : load.includes('pram') ? 1200 : 1500; // our rule of thumb for an easy carry
+let park = null; // {lat, lng, m: {spot id: metres}}, never saved
+// The shortest walk that still works at the hour you arrive, or when the gates open if that is later.
+function walk(s, arrive = S.arrive, load = S.load, car = park) {
+  const c = CARRY[s.id], at = Math.max(arrive, s.open ?? 0), pram = load.includes('pram');
+  let w = null;
+  if (car) { if (car.m[s.id] != null) w = {m: car.m[s.id], from: 'your car', short: 'your car', stairs: null, leg: null}; }
+  else for (const l of c.legs) {
+    if (at >= l.to) continue;
+    const round = pram && l.s > 0 && l.flat, q = {m: round ? l.flat : l.m, stairs: round ? 0 : l.s, from: l.n, short: l.k === 'bus' ? 'bus stop' : l.n.replace(/ station$/, ''), leg: l};
+    const rank = v => v.m + (pram && v.stairs ? 1e5 : 0);
+    if (!w || rank(q) < rank(w)) w = q;
+  }
+  if (!w) return null;
+  w.min = Math.max(1, Math.round(w.m / PACE(load))); w.block = pram && w.stairs > 0; w.easy = w.m <= LIMIT(load) && !w.block;
+  return w;
+}
+const PARK = {closed: "Don't plan to drive", slim: "Don't count on parking", book: 'Parking must be pre-booked', boat: 'No parking at the spot'};
+const roadsOpen = s => { const c = CARRY[s.id]; return c.car !== 'boat' && c.shut !== null && Math.max(S.arrive, s.open ?? 0) < c.shut; };
+const shutText = c => c.shut === null ? '' : c.shut === 0 ? 'Closed when you arrive' : `Nearby roads start closing at ${time(c.shut)}`;
+
 /* ---------- filters ---------- */
 const ICON = {
   all: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.5 3.5M14.9 14.9l3.5 3.5M18.4 5.6l-3.5 3.5M9.1 14.9l-3.5 3.5"/>',
@@ -72,6 +96,9 @@ const CHIPS = [
   ['late', () => `Skip spots full by ${time(S.arrive)}`, s => !lateFor(s)],
   ['view', () => 'No view limits listed', s => s.group !== 'boat' && !s.partial && !s.own && !s.viewNote],
   ['near', () => 'Within 1 km of the Bridge', s => s.km !== null && s.km <= 1000 && !s.own],
+  ['carry', () => park ? 'Easy carry from your car' : 'Easy carry', s => !!walk(s)?.easy],
+  ['flat', () => 'No stairs mapped on the walk', s => walk(s)?.stairs === 0],
+  ['road', () => `Nearby roads open at ${time(S.arrive)}`, roadsOpen],
   ['byo', () => 'BYO alcohol', s => s.alcohol === 'byo'],
   ['dry', () => 'Alcohol-free', s => s.alcohol === 'none'],
   ['acc', () => 'Accessible viewing area', s => s.access],
@@ -89,8 +116,9 @@ try { // take only valid saved values, so a damaged or old entry cannot break th
   if (o.budget === null || int(o.budget, 0, 1e5)) S.budget = o.budget;
   if (ARRIVE.includes(o.arrive)) S.arrive = o.arrive;
   if (CATS.some(c => c[0] === o.cat)) S.cat = o.cat;
-  if (['best', 'price', 'full', 'near', 'cap'].includes(o.sort)) S.sort = o.sort;
-  if (['cost', 'full', 'km'].includes(o.pin)) S.pin = o.pin;
+  if (['best', 'price', 'full', 'near', 'carry', 'cap'].includes(o.sort)) S.sort = o.sort;
+  if (['cost', 'full', 'km', 'carry'].includes(o.pin)) S.pin = o.pin;
+  S.load = list(o.load, k => Object.hasOwn(LOADS, k));
   S.saved = list(o.saved, id => SPOTS.some(s => s.id === id)); S.chips = list(o.chips, id => CHIPS.some(c => c[0] === id));
 } catch {}
 let map, bounds = null;
@@ -101,7 +129,7 @@ const base = s => CATS.find(c => c[0] === S.cat)[2](s) && fits(s) && inBudget(s)
 const passes = (s, ids) => ids.every(id => CHIPS.find(c => c[0] === id)[2](s));
 const SORT = {
   best: s => (gone(s) ? 1e6 : s.status === 'unchecked' ? 5e5 : 0) + (s.own ? 2e5 : 0) + (s.toilets === 0 && S.kids.length ? 3000 : 0) + (lateFor(s) ? 1e5 : 0) + (s.partial ? 2e4 : 0) + (s.group === 'free' && s.full === null ? 1000 : 0) + (s.km ?? 3000),
-  price: s => cost(s).total ?? 1e9, full: s => s.full === null ? 1e4 : -s.full, near: s => s.km ?? 1e9, cap: s => -(s.cap ?? 0)
+  price: s => cost(s).total ?? 1e9, full: s => s.full === null ? 1e4 : -s.full, near: s => s.km ?? 1e9, carry: s => { const w = walk(s); return w ? w.m + (w.block ? 1e5 : 0) : 1e9; }, cap: s => -(s.cap ?? 0)
 };
 const results = () => SPOTS.filter(s => base(s) && passes(s, S.chips)).sort((a, b) => SORT[S.sort](a) - SORT[S.sort](b) || (a.km ?? 1e9) - (b.km ?? 1e9));
 
@@ -137,11 +165,19 @@ function art(s) {
   if (s.partial) o += `<g fill="#0a2320"><circle cx="385" cy="70" r="72"/><circle cx="330" cy="30" r="46"/><circle cx="392" cy="150" r="50"/><path d="M376 100h18v240h-18z" fill="#1a1230"/></g>`;
   return `<svg class="art" viewBox="0 0 400 340" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustration, not to scale">${o}</svg>`;
 }
+// A real photo where we found one we may reuse, otherwise the drawing.
+const pic = s => PHOTOS[s.id] ? `<img class="art" src="photos/${s.id}.jpg" alt="${esc(PHOTOS[s.id].alt)}" loading="lazy">` : art(s);
+const credit = s => { const p = PHOTOS[s.id]; return p ? `<p class="fine credit">${esc(p.alt)}. Photo: <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.by)}</a>, ${p.licurl ? `<a href="${esc(p.licurl)}" target="_blank" rel="noopener">${esc(p.lic)}</a>` : esc(p.lic)}, resized and cropped.</p>` : '<p class="fine credit">Illustration, not a view from the spot.</p>'; };
 const heart = s => `<button class="heart" data-save="${s.id}" aria-pressed="${S.saved.includes(s.id)}" aria-label="Save ${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M12 20.500C5 15.500 3 12 3 8.700 3 6 5 4 7.500 4 9.500 4 11 5 12 6.700 13 5 14.500 4 16.500 4 19 4 21 6 21 8.700c0 3.300-2 6.800-9 11.800Z"/></svg></button>`;
 function metrics(s) {
   const m = [];
   if (s.full !== null) m.push([lateFor(s) ? 'warn' : 'good', fillText(s)]);
   else if (s.open !== null) m.push(['', `Opens ${time(s.open)}`]);
+  const w = walk(s);
+  if (w) m.push([w.easy ? '' : 'warn', `${dist(w.m)} walk from ${w.short}`]);
+  if (w?.block) m.push(['warn', 'Stairs on the walk']);
+  if (S.load.includes('esky') && s.rules.includes('No BYO food')) m.push(['warn', 'No BYO food']);
+  if (S.load.includes('esky') && s.rules.includes('No portable chairs')) m.push(['warn', 'No portable chairs']);
   if (s.km !== null) m.push(['', `${dist(s.km)} to Bridge`]);
   if (s.own) m.push(['warn', 'Separate fireworks']);
   if (s.partial) m.push(['warn', 'Limited view']);
@@ -162,6 +198,7 @@ function priceLine(s) {
 const pinText = s => {
   if (S.pin === 'full') return s.full !== null ? time(s.full) : '–';
   if (S.pin === 'km') return s.km !== null ? dist(s.km) : '–';
+  if (S.pin === 'carry') { const w = walk(s); return w ? dist(w.m) : '–'; }
   const e = each(s); return e === null ? 'Price?' : e === 0 ? 'Free' : round(e);
 };
 function tag(s) {
@@ -171,7 +208,7 @@ function tag(s) {
   return '';
 }
 const card = s => `<article class="card${gone(s) ? ' sold' : ''}" data-id="${s.id}">
-  <div class="ph">${art(s)}${tag(s)}${heart(s)}</div>
+  <div class="ph">${pic(s)}${tag(s)}${heart(s)}</div>
   <div class="t"><h2><button data-open="${s.id}">${esc(s.name)}</button></h2></div><p>${esc(s.area)}</p>
   <div class="m">${metrics(s)}</div><p class="price" style="color:inherit">${priceLine(s)}</p></article>`;
 
@@ -185,12 +222,49 @@ function initMap() {
     L.marker([a, b], {interactive: false, keyboard: false, zIndexOffset: -4000, icon: L.divIcon({className: '', iconSize: [0, 0], html: `<div class="mark">${t}</div>`})}).addTo(map);
   for (const s of SPOTS) {
     const k = L.marker([s.lat, s.lng], {title: s.name, icon: L.divIcon({className: '', iconSize: [0, 0], html: '<div class="pin"></div>'})});
-    k.bindPopup(() => `<button class="mini" data-open="${s.id}">${art(s)}<div><b>${esc(s.name)}</b><p style="color:#666a76">${esc(gone(s) ? STATUS[s.status] : s.area)}</p><div class="m" style="padding:0">${metrics(s)}</div>${priceLine(s)}</div></button>`, {closeButton: false, offset: [0, -8]});
+    k.bindPopup(() => `<button class="mini" data-open="${s.id}">${pic(s)}<div><b>${esc(s.name)}</b><p style="color:#666a76">${esc(gone(s) ? STATUS[s.status] : s.area)}</p><div class="m" style="padding:0">${metrics(s)}</div>${priceLine(s)}</div></button>`, {closeButton: false, offset: [0, -8]});
     k.on('mouseover', () => light(s.id, true)).on('mouseout', () => light(s.id, false));
     pins.set(s.id, k);
   }
   map.on('zoomend', thin);
+  map.on('popupopen', e => { const s = SPOTS.find(q => pins.get(q.id) === e.popup._source); if (s) drawWalk(s); });
+  map.on('click', e => { if (placing) setPark(e.latlng); });
   map.on('moveend', () => { if ($('area').checked) { bounds = map.getBounds(); draw(false); } });
+}
+let trail = null, placing = false, car = null;
+function drawWalk(s) { // the measured walk to this spot, for the hour you arrive
+  trail?.remove(); trail = null;
+  const l = walk(s)?.leg; if (!l) return null;
+  const line = L.polyline(l.line, {color: '#fff', weight: 9, opacity: .9, interactive: false}), top = L.polyline(l.line, {color: '#d81e5b', weight: 4, interactive: false});
+  trail = L.layerGroup([line, top, L.marker(l.line[0], {interactive: false, keyboard: false, icon: L.divIcon({className: '', iconSize: [0, 0], html: `<div class="mark from">${esc(l.n)}</div>`})})]).addTo(map);
+  return top.getBounds();
+}
+function showWalk(id) {
+  const s = SPOTS.find(q => q.id === id); $('dlg').close();
+  if (!document.body.classList.contains('showmap') && matchMedia('(max-width:900px)').matches) $('toggle').click();
+  const b = drawWalk(s); if (b) map.fitBounds(b.extend([s.lat, s.lng]), {paddingTopLeft: [60, 80], paddingBottomRight: [60, Math.min($('map').clientHeight * .45, document.querySelector('.key').offsetHeight + (matchMedia('(max-width:900px)').matches ? 100 : 45))], maxZoom: 17});
+}
+/* Your parking spot: one tap measures the walk from there to every spot. */
+function parkUI(msg) {
+  $('map').classList.toggle('placing', placing);
+  $('park').textContent = placing ? 'Cancel' : park ? 'Remove my parking spot' : "Measure from where I'll park";
+  $('parkmsg').textContent = msg ?? (placing ? 'Tap the map where you would park.' : park ? 'Walks now start at your car. Drag the P to move it. Check signs for clearways and closed roads.' : '');
+}
+async function setPark(at) {
+  placing = false; parkUI('Measuring walks…');
+  const ends = SPOTS.filter(s => CARRY[s.id].legs.length), q = p => `${(+p[1]).toFixed(5)},${(+p[0]).toFixed(5)}`, from = [at.lat, at.lng];
+  try {
+    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/table/v1/foot/${[from, ...ends.map(s => CARRY[s.id].legs[0].line.at(-1))].map(q).join(';')}?sources=0&annotations=distance`, {signal: AbortSignal.timeout(15000)});
+    const j = await r.json(); if (j.code !== 'Ok' || j.sources[0].distance > 250) throw 0;
+    const m = {}; ends.forEach((s, i) => { const v = j.distances[0][i + 1]; if (v !== null) m[s.id] = v + (s.id === 'north-head' ? 1800 : 0); });
+    park = {lat: at.lat, lng: at.lng, m}; S.pin = 'carry'; trail?.remove(); trail = null;
+    if (!car) { car = L.marker(at, {draggable: true, title: 'Your parking spot', zIndexOffset: 9500, icon: L.divIcon({className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: '<div class="car">P</div>'})}); car.on('dragend', () => setPark(car.getLatLng())); }
+    car.setLatLng(at).addTo(map); draw(); parkUI();
+  } catch { if (park) car.setLatLng(park); parkUI("Couldn't measure from there. Try a spot on a street, or try again soon."); }
+}
+function togglePark() {
+  if (park) { park = null; car.remove(); draw(); return parkUI(); }
+  placing = !placing; map.closePopup(); parkUI();
 }
 const pinEl = id => pins.get(id).getElement()?.querySelector('.pin');
 function light(id, on) { pinEl(id)?.classList.toggle('on', on); pins.get(id).setZIndexOffset(on ? 9000 : zed(id)); document.querySelector(`.card[data-id="${id}"]`)?.classList.toggle('on', on); }
@@ -202,7 +276,7 @@ function drawPins(list) {
     if (!show.has(s.id)) { k.remove(); continue; }
     if (!map.hasLayer(k)) k.addTo(map);
     k.setZIndexOffset(zed(s.id)); const el = pinEl(s.id);
-    el.innerHTML = `<span>${pinText(s)}</span>`; el.className = 'pin' + (gone(s) ? ' sold' : '') + (S.saved.includes(s.id) ? ' fav' : '') + (S.pin === 'full' && lateFor(s) ? ' late' : '');
+    el.innerHTML = `<span>${pinText(s)}</span>`; el.className = 'pin' + (gone(s) ? ' sold' : '') + (S.saved.includes(s.id) ? ' fav' : '') + ((S.pin === 'full' && lateFor(s)) || (S.pin === 'carry' && walk(s) && !walk(s).easy) ? ' late' : '');
   }
   order = list; thin();
 }
@@ -226,6 +300,7 @@ function labels() {
   $('lGroup').textContent = `${S.adults} adult${S.adults > 1 ? 's' : ''}${k ? `, ${k} kid${k > 1 ? 's' : ''}` : ''}`;
   $('lBudget').textContent = S.budget === null ? 'Any' : S.budget === 0 ? 'Free only' : `Up to ${money(S.budget)} each`;
   $('lArrive').textContent = 'By ' + time(S.arrive);
+  $('lLoad').textContent = S.load.length === 2 ? 'Esky, pram' : S.load.length ? {esky: 'Esky, chairs', pram: 'Pram'}[S.load[0]] : 'Just a bag';
 }
 function draw(refit) {
   labels(); save();
@@ -246,7 +321,7 @@ function draw(refit) {
   $('chips').scrollLeft = x;
   $('saved').textContent = n ? `Saved (${n})` : 'Saved'; $('tray').hidden = n < 2; $('tray').textContent = `Compare ${n}`;
   for (const b of document.querySelectorAll('[data-pin]')) b.setAttribute('aria-pressed', b.dataset.pin === S.pin);
-  $('key').textContent = {cost: 'Cost per person. Grey means gone for 2026.', full: `Usual fill time. Orange is full by ${time(S.arrive)}. A dash means none is published.`, km: 'Straight line to the Harbour Bridge.'}[S.pin];
+  $('key').textContent = {cost: 'Cost per person. Grey means gone for 2026.', full: `Usual fill time. Orange is full by ${time(S.arrive)}. A dash means none is published.`, km: 'Straight line to the Harbour Bridge.', carry: `${park ? 'Walk from your car' : 'Walk from the closest useful stop'}. Orange is ${S.load.includes('pram') ? 'long, or has stairs' : 'a long carry'}.`}[S.pin];
   drawPins(list); if (refit && !bounds) fit(list);
 }
 
@@ -257,11 +332,30 @@ function pops() {
    <div class="row"><div><b>Children</b><p>Prices depend on age</p></div><div class="step"><button data-kid="-1" aria-label="Fewer children" ${S.kids.length ? '' : 'disabled'}>−</button><b>${S.kids.length}</b><button data-kid="1" aria-label="More children" ${S.kids.length > 11 ? 'disabled' : ''}>+</button></div></div>
    ${S.kids.length ? `<div class="ages">${S.kids.map((a, i) => `<label>Child ${i + 1} age<select data-age="${i}">${Array.from({length: 18}, (_, n) => `<option ${n === a ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div>` : ''}`;
   $('pBudget').innerHTML = `<b>Most you'd pay per person</b><p class="fine" style="margin-top:2px">Group total divided by everyone, children included.</p><div class="opts">${BUDGETS.map(([v, t]) => `<button class="chip" data-bud="${v}" aria-pressed="${S.budget === v}">${t}</button>`).join('')}</div>`;
+  loadPop();
   $('pArrive').innerHTML = `<b>When can your group get there?</b><p class="fine" style="margin-top:2px">We flag spots that are usually full by then.</p><div class="opts">${ARRIVE.map(v => `<button class="chip" data-arr="${v}" aria-pressed="${S.arrive === v}">${time(v)}</button>`).join('')}</div>`;
+}
+function loadPop() {
+  $('pLoad').innerHTML = `<b>What are you carrying?</b><p class="fine" style="margin-top:2px">We flag walks that would be hard work.</p><div class="opts">${Object.entries(LOADS).map(([k, t]) => `<button class="chip" data-load="${k}" aria-pressed="${S.load.includes(k)}">${t}</button>`).join('')}</div><p class="fine">An easy carry is up to ${dist(LIMIT(S.load))} one way${S.load.includes('pram') ? ', with no stairs we know of' : ''}. That is our rule of thumb.</p>`;
 }
 function openPop(id) { for (const b of document.querySelectorAll('[data-pop]')) { const on = b.dataset.pop === id; b.setAttribute('aria-expanded', on); $(b.dataset.pop).hidden = !on; } }
 
 /* ---------- detail and compare ---------- */
+const stairText = (n, flat) => !n ? 'no stairs mapped' : flat ? `has stairs, or ${dist(flat)} without them` : 'has stairs';
+function carry(s) {
+  const c = CARRY[s.id], w = walk(s), best = walk(s, S.arrive, S.load, null)?.leg, open = Math.max(S.arrive, s.open ?? 0);
+  const until = l => l.k === 'ferry' ? 'Until mid-afternoon, then use a bus' : l.n === 'Circular Quay station' ? 'Trains stop here until 3pm' : l.n === 'Milsons Point station' ? 'City trains stop here until 6pm' : l.k === 'bus' ? 'Usual stop. It may move on the night' : '';
+  const kind = {train: 'Train', metro: 'Metro', tram: 'Light rail', ferry: 'Ferry', bus: 'Bus'};
+  const car = c.shut === null || c.car === 'boat' ? '' : roadsOpen(s) ? `You arrive at ${time(open)}, before that. A quick drop-off may work, but don't rely on it.` : `You arrive at ${time(open)}, so being dropped at the door is unlikely.`;
+  return `<div class="sec"><h3>Getting there and the carry</h3>
+   ${w ? `<p class="haul"><b>${dist(w.m)}</b> from ${esc(w.from)}, about ${w.min} minutes${S.load.length ? ' with your load' : ''}. ${w.block ? 'There are stairs and we found no way round them.' : w.easy ? (S.load.length ? 'An easy carry.' : 'Fine with just a bag.') : S.load.includes('esky') ? 'A long way with an esky.' : 'A long walk with your things.'}</p>` : '<p class="haul">There is no walk to measure here.</p>'}
+   ${c.legs.length ? `<ul class="legs">${c.legs.map(l => `<li class="${l === best ? 'on' : ''}${open >= l.to ? ' off' : ''}"><div><b>${esc(l.n)}</b><span>${kind[l.k]}${until(l) ? '. ' + until(l) : ''}</span></div><div><b>${dist(l.m)}</b><span>${stairText(l.s, l.flat)}</span></div></li>`).join('')}</ul>` : ''}
+   ${c.note ? `<p class="fine">${esc(c.note)}</p>` : ''}
+   ${best && !park ? `<button class="pill" data-walk="${s.id}" style="margin-top:12px">Show the walk on the map</button>` : ''}
+   <h4>${PARK[c.car]}</h4><p>${c.car !== 'boat' && c.shut !== null ? `<b>${shutText(c)}.</b> ` : ''}${esc(c.carNote)} ${car}</p>
+   <h4>Getting home</h4><p>${esc(c.home)}</p>
+   <p class="fine">Distances are one way, on normal-day paths. Barriers and crowds on the night can make them longer. "No stairs mapped" isn't a promise of step-free access.</p></div>`;
+}
 function timeline(s) {
   if (s.open === null) return '';
   const a = 480, b = 1560, x = m => Math.max(0, Math.min(100, (m - a) / (b - a) * 100)), mid = s.full ?? s.close;
@@ -275,12 +369,12 @@ function detail(id) {
   const st = [[s.full !== null ? time(s.full) : s.open !== null ? time(s.open) : 'Not listed', s.full !== null ? (s.fullYear ? `Filled at, in ${s.fullYear}` : 'Usually full by') : 'Opens'], [s.km !== null ? dist(s.km) : 'Moves', s.km !== null ? 'To the Harbour Bridge' : 'Pin shows boarding area'], [s.cap ? s.cap.toLocaleString('en-AU') : 'Not listed', 'Capacity ' + s.capNote],
     [s.own ? 'Separate show' : s.partial ? 'Limited' : s.viewNote ? s.viewNote : s.group === 'boat' ? 'Varies' : 'No limits listed', 'Fireworks view'], [ALC[s.alcohol], 'Alcohol'], [s.toilets === 2 ? 'Accessible' : s.toilets === 1 ? 'Standard only' : s.toilets === 0 ? 'None' : 'Ask', 'Toilets']];
   $('dlg').innerHTML = `<div class="x"><span>${STATUS[s.status]}</span><button data-close aria-label="Close">×</button></div><div class="in"><h2 id="dt">${esc(s.name)}</h2><p style="color:var(--mute)">${esc(s.area)}${s.by ? ', run by ' + esc(s.by) : ''}</p>
-   <div class="gal">${art(s)}</div>
+   <div class="gal">${pic(s)}</div>${credit(s)}
    <div class="cols"><div><div class="sec"><p>${esc(s.about)}</p>${s.note ? `<p style="margin-top:10px"><b>Entry note:</b> ${esc(s.note)}</p>` : ''}</div>
    ${s.heads.length ? `<div class="sec"><h3>Know before you go</h3><ul class="heads">${s.heads.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : ''}
    <div class="sec stats">${st.map(([b, t]) => `<div><b>${esc(b)}</b><span>${esc(t)}</span></div>`).join('')}</div>${timeline(s)}
    ${s.rules.length ? `<div class="sec"><h3>House rules</h3><div class="m">${s.rules.map(r => `<span>${esc(r)}</span>`).join('')}</div></div>` : ''}
-   ${s.train ? `<div class="sec"><h3>Getting there by train</h3><p>${esc(s.train)}</p></div>` : ''}</div>
+   ${carry(s)}</div>
    <aside class="box"><h3>${c.total === null ? 'Price to confirm' : c.total ? (s.price.from ? 'From ' : '') + money(c.total) : 'Free'}</h3><p style="color:var(--mute)">${c.total ? `${money(Math.round(c.total / people() * 100) / 100)} each for ${people()}` : `For your group of ${people()}`}</p>
    ${c.lines.length ? `<dl>${c.lines.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${money(v)}</dd></div>`).join('')}<div class="sum"><dt>Total</dt><dd>${money(c.total)}</dd></div></dl>` : '<br>'}
    <a class="cta" href="${esc(s.src)}" target="_blank" rel="noopener">Check the ${s.group === 'boat' ? 'broker' : 'official'} page</a><button class="cta" data-save="${s.id}">${saved ? 'Remove from saved' : 'Save to compare'}</button>
@@ -316,10 +410,11 @@ function compare(plan = null) {
   const split = plan && plan.kids > 0, whole = s => s.price.kind !== 'person';
   const got = s => !plan ? cost(s) : costFor(s, plan.adults, whole(s) ? Array(plan.kids).fill(17) : []), tot = s => got(s).total;
   const say = (v, s) => got(s).over ? 'Too small for this group' : v === null ? 'To confirm' : v ? (s.price.from ? 'From ' : '') + money(v) + (split && !whole(s) ? ' plus children' : '') : 'Free';
+  const far = s => plan ? walk(s, plan.arrive, [], null) : walk(s);
   const rows = [[split ? 'Cost' : 'Group total', tot, say, split ? '' : 'min'], ...(split ? [] : [['Each', s => tot(s) === null ? null : tot(s) / heads, (v, s) => v === null ? say(v, s) : v ? (s.price.from ? 'From ' : '') + money(Math.round(v * 100) / 100) : 'Free', 'min']]), ['Price notes', s => s.price.note || 'None'], ['Ages', s => kidsIn && s.minAge ? s.minAge + '+ only, not for your group' : s.minAge ? s.minAge + '+ only' : 'All ages'], ['2026 status', s => STATUS[s.status]],
-    ['Opens', s => s.open, v => v === null ? 'Not listed' : time(v)], ['Usually full by', s => s.full, (v, s) => v === null ? 'Not published' : time(v) + (s.fullYear ? ` in ${s.fullYear}` : ''), 'max'], ['Toilets', s => ['None', 'Standard only', 'Accessible'][s.toilets] ?? 'Ask'], ['To the Bridge', s => s.km, v => v === null ? 'Moves' : dist(v), 'min'], ['View', s => s.own ? 'Separate fireworks' : s.partial ? 'Limited' : s.viewNote ? s.viewNote : s.group === 'boat' ? 'Varies' : 'No limits listed'],
+    ['Opens', s => s.open, v => v === null ? 'Not listed' : time(v)], ['Usually full by', s => s.full, (v, s) => v === null ? 'Not published' : time(v) + (s.fullYear ? ` in ${s.fullYear}` : ''), 'max'], ['Toilets', s => ['None', 'Standard only', 'Accessible'][s.toilets] ?? 'Ask'], ['To the Bridge', s => s.km, v => v === null ? 'Moves' : dist(v), 'min'], [park && !plan ? 'Walk from your car' : 'Walk from the closest useful stop', s => far(s)?.m ?? null, (v, s) => v === null ? 'Not measured' : `${dist(v)} from ${far(s).from}`, 'min'], ['Stairs on that walk', s => { const w = far(s); return !w || w.stairs === null ? 'Not known' : w.stairs ? 'Yes' : 'None mapped'; }], ['By car', s => { const c = CARRY[s.id]; return PARK[c.car] + (shutText(c) && c.car !== 'boat' ? '. ' + shutText(c) : ''); }], ['View', s => s.own ? 'Separate fireworks' : s.partial ? 'Limited' : s.viewNote ? s.viewNote : s.group === 'boat' ? 'Varies' : 'No limits listed'],
     ['Capacity', s => s.cap, v => v ? v.toLocaleString('en-AU') : 'Not listed'], ['Alcohol', s => ALC[s.alcohol]], ['Leave and return', s => s.group === 'boat' ? 'No' : s.noReentry ? 'No' : 'No ban listed'], ['Accessible viewing area', s => s.group === 'boat' ? 'Ask' : s.access ? 'Yes' : 'Not listed'], ['Step-free entrance', s => s.group === 'boat' ? 'Ask' : s.path ? 'Listed as accessible' : 'Not listed'], ['Know before you go', s => [s.note, ...s.heads].filter(Boolean).join(' ') || 'Check the official page']];
-  $('dlg').innerHTML = `<div class="x"><span id="dt">${plan ? 'Shared shortlist' : 'Saved spots'}</span><button data-close aria-label="Close">×</button></div><div class="in">${plan ? `<h2>A shortlist for ${heads}</h2><p style="margin:6px 0 16px">${plan.adults} adult${plan.adults > 1 ? 's' : ''}${plan.kids ? ` and ${plan.kids} kid${plan.kids > 1 ? 's' : ''}` : ''}, arriving by ${time(plan.arrive)}. Costs are from New Year's Eve 2026.${split ? ' Child prices depend on age, so add your own group to see them.' : ''}</p>` : ''}${L4.length ? `<div class="cmp"><table><thead><tr><th></th>${L4.map(s => `<th>${art(s)}${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, get, fmt = v => v, best]) => { const v = L4.map(get), k = v.filter((q, i) => q !== null && !(t === 'Usually full by' && L4[i].fullYear)), b = best && k.length > 1 && new Set(k).size > 1 ? Math[best](...k) : NaN; return `<tr><th>${t}</th>${v.map((q, i) => `<td class="${q === b ? 'best' : ''}">${esc(fmt(q, L4[i]))}</td>`).join('')}</tr>`; }).join('')}<tr><th></th>${L4.map(s => `<td>${plan ? `<a href="${esc(s.src)}" target="_blank" rel="noopener">Check page</a>` : `<button data-open="${s.id}">Details</button> &nbsp; <button data-save="${s.id}">Remove</button>`}</td>`).join('')}</tr></tbody></table></div><p class="fine">For ${heads} ${heads === 1 ? 'person' : 'people'}. Green marks the best figure in a row. Entry or boarding only, and never guaranteed. Pick a backup too.</p><div class="acts">${plan ? '<button class="cta" id="keep">Save these and explore</button><button class="cta" data-close>Just look around</button>' : '<button class="cta" id="share">Share this plan</button>'}</div><div id="linkbox" hidden><p id="linkmsg" role="status"></p><input id="link" readonly aria-label="Link to this plan"></div>${plan ? '' : "<p class=\"fine\">Anyone with the link can see your spots, how many adults and children, and your arrival time. It leaves out ages, budget and child prices. You can't switch a link off once it's sent.</p>"}` : '<h2>Nothing saved yet</h2><p style="margin-top:8px">Tap the heart on two or more spots to compare them side by side.</p>'}</div>`;
+  $('dlg').innerHTML = `<div class="x"><span id="dt">${plan ? 'Shared shortlist' : 'Saved spots'}</span><button data-close aria-label="Close">×</button></div><div class="in">${plan ? `<h2>A shortlist for ${heads}</h2><p style="margin:6px 0 16px">${plan.adults} adult${plan.adults > 1 ? 's' : ''}${plan.kids ? ` and ${plan.kids} kid${plan.kids > 1 ? 's' : ''}` : ''}, arriving by ${time(plan.arrive)}. Costs are from New Year's Eve 2026.${split ? ' Child prices depend on age, so add your own group to see them.' : ''}</p>` : ''}${L4.length ? `<div class="cmp"><table><thead><tr><th></th>${L4.map(s => `<th>${pic(s)}${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows.map(([t, get, fmt = v => v, best]) => { const v = L4.map(get), k = v.filter((q, i) => q !== null && !(t === 'Usually full by' && L4[i].fullYear)), b = best && k.length > 1 && new Set(k).size > 1 ? Math[best](...k) : NaN; return `<tr><th>${t}</th>${v.map((q, i) => `<td class="${q === b ? 'best' : ''}">${esc(fmt(q, L4[i]))}</td>`).join('')}</tr>`; }).join('')}<tr><th></th>${L4.map(s => `<td>${plan ? `<a href="${esc(s.src)}" target="_blank" rel="noopener">Check page</a>` : `<button data-open="${s.id}">Details</button> &nbsp; <button data-save="${s.id}">Remove</button>`}</td>`).join('')}</tr></tbody></table></div><p class="fine">For ${heads} ${heads === 1 ? 'person' : 'people'}. Green marks the best figure in a row. Entry or boarding only, and never guaranteed. Pick a backup too.</p><div class="acts">${plan ? '<button class="cta" id="keep">Save these and explore</button><button class="cta" data-close>Just look around</button>' : '<button class="cta" id="share">Share this plan</button>'}</div><div id="linkbox" hidden><p id="linkmsg" role="status"></p><input id="link" readonly aria-label="Link to this plan"></div>${plan ? '' : "<p class=\"fine\">Anyone with the link can see your spots, how many adults and children, and your arrival time. It leaves out ages, budget and child prices. You can't switch a link off once it's sent.</p>"}` : '<h2>Nothing saved yet</h2><p style="margin-top:8px">Tap the heart on two or more spots to compare them side by side.</p>'}</div>`;
   if (!$('dlg').open) $('dlg').showModal(); $('dlg').dataset.view = 'compare';
 }
 
@@ -331,7 +426,10 @@ document.addEventListener('click', e => {
   if (q('data-kid')) { S.kids = +d('data-kid') > 0 ? [...S.kids, 8] : S.kids.slice(0, -1); pops(); return draw(); }
   if (q('data-bud')) { const v = d('data-bud'); S.budget = v === 'null' ? null : +v; pops(); openPop(); return draw(true); }
   if (q('data-arr')) { S.arrive = +d('data-arr'); pops(); openPop(); return draw(); }
+  if (q('data-load')) { const k = d('data-load'); S.load = S.load.includes(k) ? S.load.filter(x => x !== k) : [...S.load, k]; loadPop(); return draw(); }
   if (!e.target.closest('.pop')) openPop();
+  if (e.target.closest('#park')) return togglePark();
+  if (q('data-walk')) return showWalk(d('data-walk'));
   if (q('data-save')) { const id = d('data-save'), v = $('dlg').open && $('dlg').dataset.view; S.saved = S.saved.includes(id) ? S.saved.filter(x => x !== id) : [...S.saved, id];
     for (const h of document.querySelectorAll(`.heart[data-save="${id}"]`)) h.setAttribute('aria-pressed', S.saved.includes(id));
     save(); $('saved').textContent = S.saved.length ? `Saved (${S.saved.length})` : 'Saved'; $('tray').hidden = S.saved.length < 2; $('tray').textContent = `Compare ${S.saved.length}`; drawPins(results());
@@ -342,7 +440,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#clear')) { S.chips = []; return draw(true); }
   if (e.target.closest('#reset')) { S.chips = []; S.budget = null; S.cat = 'all'; bounds = null; $('area').checked = false; pops(); return draw(true); }
   if (e.target.closest('#share')) return void sharePlan();
-  if (e.target.closest('#wipe')) { try { localStorage.removeItem('harbour-night'); } catch {} S = fresh(); bounds = null; $('area').checked = false; $('sort').value = S.sort; pops(); return draw(true); }
+  if (e.target.closest('#wipe')) { try { localStorage.removeItem('harbour-night'); } catch {} S = fresh(); bounds = null; if (park) togglePark(); $('area').checked = false; $('sort').value = S.sort; pops(); return draw(true); }
   if (e.target.closest('#keep')) { S.saved = [...new Set([...S.saved, ...shared.spots])]; $('dlg').close(); return draw(); }
   if (e.target.closest('#saved,#tray')) return compare();
   if (q('data-close') || e.target === $('dlg')) return $('dlg').close();
