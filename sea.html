@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d81e5b'/%3E%3Cpath d='M4 23c1-13 23-13 24 0z' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Hire a whole boat for Sydney New Year's Eve and split it. Compare cost a head, toilets, drinks and where you can anchor. A prototype using 2026 data.">
+<meta property="og:title" content="Harbour Night, by sea"><meta property="og:description" content="Hire a whole boat for New Year's Eve and split it with your group. A prototype using 2026 data.">
+<title>Harbour Night, by sea</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="sea.css">
+</head>
+<body>
+<p class="note"><b>Prototype.</b> Boats and rules were read on 29 December 2026 and can change. Going out? <a href="https://www.nsw.gov.au/driving-boating-and-transport/boating-and-marine/using-waterways-boating-and-transport-information/boating-on-sydney-harbour/sydney-harbour-major-events/sydney-harbour-new-years-eve-2026" target="_blank" rel="noopener">Check the official boating page</a> first.</p>
+<header>
+  <div class="left"><a class="logo" href="./" aria-label="Harbour Night"><svg class="i" width="29" height="29" viewBox="0 0 32 32" style="stroke-width:2.1" aria-hidden="true"><path d="M2 25h28M4 25c1-15 23-15 24 0M10 25v-9M16 25V14M22 25v-9M16 3v4M10 5l2 3M22 5l-2 3"/></svg><b>Harbour Night</b></a>
+  <nav class="tabs" aria-label="Land or sea"><a href="./">By land</a><a href="sea.html" aria-current="page">By sea</a></nav></div>
+  <div class="search" id="search">
+    <button aria-expanded="false" data-pop="pGroup"><small>Who</small><span id="lGroup"></span></button>
+    <button aria-expanded="false" data-pop="pBudget"><small>Budget</small><span id="lBudget"></span></button>
+    <button aria-expanded="false" data-pop="pDrink"><small>Drinks</small><span id="lDrink"></span></button>
+    <div class="pop" id="pGroup" hidden></div>
+    <div class="pop" id="pBudget" hidden></div>
+    <div class="pop" id="pDrink" hidden></div>
+  </div>
+  <div class="right"><button class="pill" id="saved"></button></div>
+</header>
+<div class="steps seg" role="group" aria-label="Steps"><button data-view="boats">1. Pick a boat</button><button data-view="bays">2. Pick a bay</button><button data-view="plan">3. Plan the night</button></div>
+<nav class="cats" id="cats" aria-label="Kind of boat"></nav>
+<div class="chips" id="chips" role="group" aria-label="Filters"></div>
+<main>
+  <section class="list" id="list" aria-label="Boats and bays">
+    <div class="bar" id="bar"><div><h1 id="count" aria-live="polite"></h1><p id="sub"></p></div><select id="sort" aria-label="Sort by"></select></div>
+    <div id="body"></div>
+    <p class="foot">Prototype. Boat prices are what operators and brokers listed for New Year's Eve 2026, or 2027 where shown, read on 29 December 2026. They exclude food and transport unless we say so, and can change. Where a page does not say something, we show "Ask". Brokers sometimes disagree with each other. Rules, bays and wharf times are for 2026 from Transport for NSW. The zones are traced from its map and are for planning, not for steering a boat. Distances and clear lines are our own measurements from one point in each bay, at water level. Boat pictures are illustrations. Shore photos are openly licensed and credited. Map data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. Independent project, not connected with Transport for NSW, the City of Sydney, or any boat operator or broker. Your choices are saved only in this browser unless you share them. <button id="wipe">Clear my boat choices</button></p>
+  </section>
+  <section class="map" aria-label="Harbour map"><div id="map"></div>
+    <div class="key sea"><b id="when"></b><div class="seg" role="group" aria-label="Time of night"><button data-hour="900">3pm</button><button data-hour="1200">8pm</button><button data-hour="1320">10pm</button><button data-hour="1380">11pm</button><button data-hour="1485">12:45am</button></div><p id="key"></p><details class="legend"><summary>What the colours mean</summary><div class="swatches" id="swatches"></div></details></div></section>
+</main>
+<button class="tray" id="tray" hidden></button>
+<button class="toggle" id="toggle">Show map</button>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<script src="vendor/leaflet.js"></script>
+<script src="photos.js"></script>
+<script src="sea-data.js"></script>
+<script src="shared.js"></script>
+<script src="sea.js"></script>
+</body>
+</html>
