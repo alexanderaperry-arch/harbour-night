@@ -148,7 +148,7 @@ const PHOTOS={
 "url": "https://commons.wikimedia.org/wiki/File:Seven_Shilings_Beach_(123403519).jpeg"
 },
 "pirrama-park": {
-"alt": "Pirrama Park boardwalk by day",
+"alt": "Pirrama Park boardwalk by day. It is closed on the night",
 "by": "Maksym Kozlenko",
 "lic": "CC BY-SA 4.0",
 "licurl": "https://creativecommons.org/licenses/by-sa/4.0",
@@ -267,10 +267,10 @@ const PHOTOS={
 "url": "https://commons.wikimedia.org/wiki/File:(1)Duff_Reserve_view-a.jpg"
 },
 "illoura-reserve": {
-"alt": "Evening crowd at Balmain East, 31 December 2005",
+"alt": "Crowd at Balmain East. The photo is dated 31 December 2005",
 "by": "Winston M. Yang Wyp",
 "lic": "CC BY-SA 3.0",
-"licurl": "http://creativecommons.org/licenses/by-sa/3.0/",
+"licurl": "https://creativecommons.org/licenses/by-sa/3.0/",
 "url": "https://commons.wikimedia.org/wiki/File:Balmaineast.jpg"
 },
 "north-head": {
